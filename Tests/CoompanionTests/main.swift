@@ -6,5 +6,6 @@ runCommandTests(t)
 runSeededGeneratorTests(t)
 runPersonalityConfigTests(t)
 runTransitionTableTests(t)
+runBehaviorBrainTests(t)
 
 t.finish()
