@@ -7,5 +7,6 @@ runSeededGeneratorTests(t)
 runPersonalityConfigTests(t)
 runTransitionTableTests(t)
 runBehaviorBrainTests(t)
+runAnimationManifestTests(t)
 
 t.finish()
