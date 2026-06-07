@@ -8,5 +8,6 @@ runPersonalityConfigTests(t)
 runTransitionTableTests(t)
 runBehaviorBrainTests(t)
 runAnimationManifestTests(t)
+runSpriteSheetSlicerTests(t)
 
 t.finish()
