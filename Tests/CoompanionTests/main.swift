@@ -2,5 +2,6 @@
 let t = TestRunner()
 
 runSmokeTests(t)
+runCommandTests(t)
 
 t.finish()
