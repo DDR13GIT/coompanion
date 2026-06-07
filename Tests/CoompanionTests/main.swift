@@ -1,0 +1,6 @@
+// Test entry point. Each task adds a `run<Suite>Tests(t)` call here.
+let t = TestRunner()
+
+runSmokeTests(t)
+
+t.finish()

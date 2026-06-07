@@ -11,23 +11,14 @@ let package = Package(
             dependencies: ["CoompanionCore"],
             resources: [.copy("Resources")]
         ),
-        .testTarget(
-            name: "CoompanionCoreTests",
+        // Home-grown test harness run via `swift run CoompanionTests`.
+        // XCTest is unavailable without full Xcode, and swift-testing's runner
+        // is broken under command-line tools on this macOS, so tests are a
+        // plain executable with real asserts + a non-zero exit on failure.
+        .executableTarget(
+            name: "CoompanionTests",
             dependencies: ["CoompanionCore"],
-            swiftSettings: [
-                .unsafeFlags([
-                    "-F", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
-                ])
-            ],
-            linkerSettings: [
-                .unsafeFlags([
-                    "-F", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks",
-                    "-Xlinker", "-rpath",
-                    "-Xlinker", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks",
-                    "-Xlinker", "-rpath",
-                    "-Xlinker", "/Library/Developer/CommandLineTools/Library/Developer/usr/lib"
-                ])
-            ]
+            path: "Tests/CoompanionTests"
         ),
     ]
 )
