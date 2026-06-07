@@ -1,4 +1,7 @@
-import CoompanionCore
+import AppKit
 
-// Real app wiring arrives in Task 14. For now prove the toolchain links.
-print("Coompanion: \(PetState.allCases.count) states")
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)        // menubar app, no Dock icon
+let delegate = AppCoordinator()
+app.delegate = delegate
+app.run()
