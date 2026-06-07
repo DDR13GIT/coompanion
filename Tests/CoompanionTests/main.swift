@@ -5,5 +5,6 @@ runSmokeTests(t)
 runCommandTests(t)
 runSeededGeneratorTests(t)
 runPersonalityConfigTests(t)
+runTransitionTableTests(t)
 
 t.finish()
