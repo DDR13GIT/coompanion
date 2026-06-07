@@ -9,5 +9,6 @@ runTransitionTableTests(t)
 runBehaviorBrainTests(t)
 runAnimationManifestTests(t)
 runSpriteSheetSlicerTests(t)
+runAudioLibraryTests(t)
 
 t.finish()
