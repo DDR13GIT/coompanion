@@ -4,5 +4,6 @@ let t = TestRunner()
 runSmokeTests(t)
 runCommandTests(t)
 runSeededGeneratorTests(t)
+runPersonalityConfigTests(t)
 
 t.finish()
