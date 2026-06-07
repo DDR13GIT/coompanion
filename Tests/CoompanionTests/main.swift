@@ -3,5 +3,6 @@ let t = TestRunner()
 
 runSmokeTests(t)
 runCommandTests(t)
+runSeededGeneratorTests(t)
 
 t.finish()
