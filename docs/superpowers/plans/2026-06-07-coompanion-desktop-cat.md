@@ -10,6 +10,35 @@
 
 ---
 
+## Testing Convention (READ FIRST — supersedes test snippets below)
+
+This machine has **no full Xcode** (so `import XCTest` fails) and swift-testing's
+runner **exits 0 without executing** under command-line tools on macOS 26 (a
+false-green hazard). So tests are a **plain executable target** `CoompanionTests`,
+run with `swift run CoompanionTests` — real asserts, non-zero exit on failure.
+
+`TestHarness.swift` already exists and provides:
+```swift
+final class TestRunner {
+    func test(_ name: String, _ body: () -> Void)
+    func expect(_ condition: Bool, _ message: @autoclosure () -> String = "", file:..., line:...)
+    func expectEqual<T: Equatable>(_ a: T, _ b: T, file:..., line:...)
+    func expectThrows(_ body: () throws -> Void, file:..., line:...)
+    func finish() -> Never   // prints "N passed, M failed"; exit(M==0 ? 0 : 1)
+}
+```
+
+**Translate every `import Testing` snippet in the tasks below to harness style:**
+- `@Test func fooBar() { #expect(x == y) }`
+  → in `FooTests.swift`: `func runFooTests(_ t: TestRunner) { t.test("fooBar") { t.expectEqual(x, y) } }`
+- `#expect(cond)` → `t.expect(cond)`; `#expect(a == b)` → `t.expectEqual(a, b)`
+- `#expect(throws:) { ... }` → `t.expectThrows { ... }`
+- For RNG params, `var g: any RandomNumberGenerator = SeededGenerator(seed: ...)`.
+- After adding a suite, **add `run<Suite>Tests(t)` to `main.swift`** before `t.finish()`.
+- Run the suite with `swift run CoompanionTests` (NOT `swift test`). Expected line: `N passed, 0 failed`.
+
+The production code in each task is unchanged — only the test framing differs.
+
 ## File Structure
 
 ```
@@ -39,7 +68,10 @@ Sources/
       sprites/manifest.json    # generated alongside
       sounds/meow/ purr/ chirp/ startle/   # (empty dirs ok in v1)
 Tests/
-  CoompanionCoreTests/
+  CoompanionTests/               # executable test target (see Testing Convention)
+    TestHarness.swift            # TestRunner: expect/expectEqual/expectThrows/finish
+    main.swift                   # calls each run<Suite>Tests(t), then t.finish()
+    SmokeTests.swift
     BehaviorBrainTests.swift
     TransitionTableTests.swift
     AnimationManifestTests.swift
