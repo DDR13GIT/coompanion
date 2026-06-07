@@ -10,5 +10,6 @@ runBehaviorBrainTests(t)
 runAnimationManifestTests(t)
 runSpriteSheetSlicerTests(t)
 runAudioLibraryTests(t)
+runScreenGeometryTests(t)
 
 t.finish()
