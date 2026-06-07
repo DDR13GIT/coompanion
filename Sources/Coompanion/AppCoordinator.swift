@@ -21,14 +21,22 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var laserOn = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        // Bundle.module.resourceURL already points at the copied Resources dir,
+        // so resolve sprites/ and sounds/ directly under it (no extra Resources/).
         let resources = Bundle.module.resourceURL!
-        let spritesDir = resources.appendingPathComponent("Resources/sprites")
-        let soundsDir  = resources.appendingPathComponent("Resources/sounds")
+        let spritesDir = resources.appendingPathComponent("sprites")
+        let soundsDir  = resources.appendingPathComponent("sounds")
+
+        // Manifest + sheet + sounds all prefer the user override folder
+        // (~/Library/Application Support/Coompanion/...) so real art/sounds can be
+        // dropped in WITHOUT rebuilding; fall back to the bundled defaults.
         let manifest = try? AnimationLibrary.loadManifest(
             userURL: userOverride("sprites/manifest.json"),
             bundledURL: spritesDir.appendingPathComponent("manifest.json"))
-        let sheetURL = spritesDir.appendingPathComponent("mini.png")
+        let sheetURL = existingOverride("sprites/mini.png")
+            ?? spritesDir.appendingPathComponent("mini.png")
         let sheet = NSImage(contentsOf: sheetURL).map { SKTexture(image: $0) }
+        let soundsRoot = existingOverride("sounds") ?? soundsDir
 
         window = PetWindow(size: windowSize)
         scene = PetScene(size: windowSize, sheet: sheet, manifest: manifest)
@@ -42,7 +50,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         window.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX, y: floorY))
         window.orderFront(nil)
 
-        let lib = AudioLibrary.scan(root: soundsDir)
+        let lib = AudioLibrary.scan(root: soundsRoot)
         audio = AudioPlayer(library: lib, rng: SeededGenerator(seed: UInt64(Date().timeIntervalSince1970)))
 
         let brain = BehaviorBrain(rng: SeededGenerator(seed: UInt64.random(in: 0...UInt64.max)))
@@ -168,5 +176,12 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private func userOverride(_ rel: String) -> URL? {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         return base?.appendingPathComponent("Coompanion/\(rel)")
+    }
+
+    /// userOverride path, but only if it actually exists on disk.
+    private func existingOverride(_ rel: String) -> URL? {
+        guard let url = userOverride(rel),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
 }
