@@ -10,6 +10,10 @@ final class PetScene: SKScene {
     private var currentState: PetState = .idle
     private var targetX: CGFloat?           // window-screen x to walk toward
     private var facingLeft = false
+    private var walkVelocity: CGFloat = 0   // eased px/frame, smoothed toward desired
+
+    private let maxWalkSpeed: CGFloat = 4.5  // px/frame at full stride
+    private let walkEasing: CGFloat = 0.18   // velocity smoothing (accel-in / decel-out)
 
     /// Called when a falling cat reaches the floor.
     var onLanded: (() -> Void)?
@@ -35,7 +39,7 @@ final class PetScene: SKScene {
         let rect = SpriteSheetSlicer.frameRect(index: index, frameSize: fs,
                                                sheetSize: sheet.size())
         let t = SKTexture(rect: rect, in: sheet)
-        t.filteringMode = .nearest
+        t.filteringMode = .linear   // smooth vector art downscaled — linear, not pixel-art nearest
         return t
     }
 
@@ -73,13 +77,26 @@ final class PetScene: SKScene {
 
     func beginFalling() { play(state: .falling) }
 
-    /// Returns the remaining distance to the walk target given the window's midX,
-    /// and clears the target when close. AppCoordinator calls this each frame.
+    /// Returns the eased per-frame x delta toward the walk target given the window's
+    /// midX, and clears the target when close. AppCoordinator calls this each frame.
+    /// Velocity accelerates in and decelerates out; leg-cycle speed tracks it so the
+    /// feet don't slide.
     func walkStep(windowMidX: CGFloat) -> CGFloat {
-        guard let tx = targetX else { return 0 }
+        guard let tx = targetX else {
+            if walkVelocity != 0 { walkVelocity = 0; sprite.speed = 1 }
+            return 0
+        }
         let remaining = tx - windowMidX
-        if abs(remaining) < 4 { targetX = nil; return 0 }
-        let stepSize: CGFloat = 3
-        return remaining > 0 ? stepSize : -stepSize
+        if abs(remaining) < 2 && abs(walkVelocity) < 0.4 {
+            targetX = nil; walkVelocity = 0; sprite.speed = 1
+            return 0
+        }
+        // Desired speed scales with distance (natural decel near target), clamped.
+        let desired = max(-maxWalkSpeed, min(maxWalkSpeed, remaining * 0.15))
+        // Smooth toward desired → accel-in at start, decel-out at end.
+        walkVelocity += (desired - walkVelocity) * walkEasing
+        // Sync leg-cycle rate to ground speed so the stride matches travel (no foot-slide).
+        sprite.speed = max(0.35, min(1.6, abs(walkVelocity) / 3.0))
+        return walkVelocity
     }
 }

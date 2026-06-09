@@ -14,6 +14,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var audio: AudioPlayer!
     private var statusItem: NSStatusItem!
     private var fallingVelocity: CGFloat = 0
+    private var preciseX: CGFloat = 0       // subpixel x accumulator (window snaps to int px)
     private var floorY: CGFloat = 0
     private var displayTimer: Timer?
     private var isFalling = false
@@ -109,11 +110,16 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         }
         let dx = scene.walkStep(windowMidX: window.frame.midX)
         if dx != 0 {
+            // Accumulate in float so sub-pixel eased velocity isn't lost to the
+            // window's integer-pixel origin snapping (kills slow-speed stutter).
+            preciseX = ScreenGeometry.clampX(preciseX + dx, spriteWidth: windowSize.width,
+                                             screenMinX: screen.visibleFrame.minX,
+                                             screenMaxX: screen.visibleFrame.maxX)
             var o = window.frame.origin
-            o.x = ScreenGeometry.clampX(o.x + dx, spriteWidth: windowSize.width,
-                                        screenMinX: screen.visibleFrame.minX,
-                                        screenMaxX: screen.visibleFrame.maxX)
+            o.x = preciseX.rounded()
             window.setFrameOrigin(o)
+        } else {
+            preciseX = window.frame.origin.x   // resync when idle/dragged/fallen moved it
         }
     }
 
