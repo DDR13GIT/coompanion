@@ -1,13 +1,13 @@
 # Coompanion 🐱
 
-> My cat Minnie lives on my Mac now.
+> My cat Mini lives on my Mac now.
 
 Coompanion is a macOS desktop companion app — a small animated cat that lives
 on your screen, walks across your windows, naps, grooms herself, gets startled
 when you click her, and can be picked up and placed wherever you want. She
 stays out of your way, but she's always there.
 
-This started as a personal project because I wanted my real cat, Minnie, with
+This started as a personal project because I wanted my real cat, Mini, with
 me all the time — even when I'm at my desk. So I built a tiny digital version
 of her that lives on my desktop.
 
@@ -30,24 +30,24 @@ of her that lives on my desktop.
 
 ## The long game
 
-This app is a living side-project. The end goal is to make Minnie genuinely
+This app is a living side-project. The end goal is to make Mini genuinely
 useful — not just cute.
 
 **Planned milestones:**
 
-- [ ] **Context-aware behaviour** — Minnie reacts to what you're doing: she
+- [ ] **Context-aware behaviour** — Mini reacts to what you're doing: she
   celebrates when you ship code, nudges you when you've been staring at the
   same file for an hour, reminds you about meetings
 - [ ] **AI-powered personal assistant** — she can answer questions, summarise
   your clipboard, remind you of things you told her earlier, all through a
   small chat bubble you summon with a hotkey
 - [ ] **Agent integration** — plug in any AI agent (OpenAI, Claude, local
-  models) and Minnie becomes its face. The architecture is intentionally
+  models) and Mini becomes its face. The architecture is intentionally
   split so the "brain" is swappable — you bring the intelligence, she
   provides the presence
 - [ ] **Open agent protocol** — eventually ship an open plugin interface so
   anyone can hook their own agent (a productivity bot, a code reviewer, a
-  daily standup assistant) into Minnie and distribute it as a companion
+  daily standup assistant) into Mini and distribute it as a companion
   extension
 
 The dream: you download Coompanion, pick your cat's personality, plug in
@@ -79,7 +79,7 @@ open Coompanion.app
 
 ## Customise
 
-You can swap Minnie's art and sounds without recompiling. Drop replacements
+You can swap Mini's art and sounds without recompiling. Drop replacements
 into `~/Library/Application Support/Coompanion/`:
 
 ```
@@ -133,4 +133,4 @@ MIT. See [LICENSE](LICENSE) for details.
 
 ---
 
-*Named after Minnie — she has no idea she's famous now.*
+*Named after Mini — she has no idea she's famous now.*
