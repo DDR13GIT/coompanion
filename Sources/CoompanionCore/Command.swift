@@ -4,7 +4,7 @@ import CoreGraphics
 /// interprets them. The AI driver will emit these same commands later.
 public enum Command: Equatable, Sendable {
     case playState(PetState)
-    case moveTo(x: CGFloat)
+    case moveTo(CGPoint)
     case lookAt(CGPoint)
     case playSound(SoundCategory)
 }
@@ -15,6 +15,7 @@ public enum InputEvent: Equatable, Sendable {
     case dragBegan
     case dragEnded
     case landed            // scene reports the cat hit the floor
+    case arrived           // scene reports the cat reached its walk target
     case cursorMoved(CGPoint)
     case laserMode(Bool)
     case menu(MenuCommand)

@@ -2,23 +2,26 @@ import SpriteKit
 import CoompanionCore
 
 /// Renders the cat from a sprite sheet, walks it toward a target x,
-/// and reports facing. Falling/gravity is driven by AppCoordinator.
+/// and reports facing.
 final class PetScene: SKScene {
     private let sprite = SKSpriteNode()
     private var sheet: SKTexture?
     private var manifest: AnimationManifest?
     private var currentState: PetState = .idle
-    private var targetX: CGFloat?           // window-screen x to walk toward
+    private var target: CGPoint?            // screen point to walk toward (window center)
     private var facingLeft = false
-    private var walkVelocity: CGFloat = 0   // eased px/frame, smoothed toward desired
+    private var velocity = CGVector.zero    // eased px/frame, smoothed toward desired
 
-    private let maxWalkSpeed: CGFloat = 4.5  // px/frame at full stride
     private let walkEasing: CGFloat = 0.18   // velocity smoothing (accel-in / decel-out)
 
-    /// Called when a falling cat reaches the floor.
-    var onLanded: (() -> Void)?
-    /// Called each frame with the desired window origin delta in x (screen space).
-    var onWalkStep: ((CGFloat) -> Void)?
+    /// px/frame at full stride — chasing a laser is a sprint, walking is a stroll.
+    private var maxMoveSpeed: CGFloat { currentState == .chase ? 5.0 : 0.9 }
+    /// Velocity that maps to anim speed 1.0, so leg-cycle rate tracks ground speed
+    /// for both gaits (chase's run loop covers more ground per stride).
+    private var strideVelocity: CGFloat { currentState == .chase ? 4.0 : 0.9 }
+
+    /// Called once when a walk target is reached.
+    var onArrived: (() -> Void)?
 
     init(size: CGSize, sheet: SKTexture?, manifest: AnimationManifest?) {
         self.sheet = sheet
@@ -44,7 +47,16 @@ final class PetScene: SKScene {
     }
 
     func play(state: PetState) {
+        if state == currentState, manifest?.states[state.rawValue]?.loop == true,
+           sprite.action(forKey: "anim") != nil {
+            return   // already looping this state; restarting would snap to frame 0
+        }
         currentState = state
+        if state != .walk && state != .chase {
+            // Leaving locomotion must drop the walk target, or the window keeps
+            // gliding across the screen in a sitting/sleeping pose.
+            target = nil; velocity = .zero; sprite.speed = 1
+        }
         sprite.removeAction(forKey: "anim")
         guard let anim = manifest?.states[state.rawValue],
               !anim.frames.isEmpty else {
@@ -62,10 +74,10 @@ final class PetScene: SKScene {
         sprite.run(anim.loop ? .repeatForever(step) : step, withKey: "anim")
     }
 
-    /// Walk toward a screen-space x. The window's current midX is passed in.
-    func walk(towardScreenX x: CGFloat, windowMidX: CGFloat) {
-        targetX = x
-        facingLeft = x < windowMidX
+    /// Walk toward a screen-space point. The window's current center is passed in.
+    func walk(toward point: CGPoint, windowMid: CGPoint) {
+        target = point
+        facingLeft = point.x < windowMid.x
         sprite.xScale = facingLeft ? -1 : 1
         if currentState != .walk && currentState != .chase { play(state: .walk) }
     }
@@ -75,28 +87,41 @@ final class PetScene: SKScene {
         sprite.xScale = facingLeft ? -1 : 1
     }
 
-    func beginFalling() { play(state: .falling) }
-
-    /// Returns the eased per-frame x delta toward the walk target given the window's
-    /// midX, and clears the target when close. AppCoordinator calls this each frame.
+    /// Returns the eased per-frame delta toward the walk target given the window's
+    /// center, and clears the target when close. AppCoordinator calls this each frame.
     /// Velocity accelerates in and decelerates out; leg-cycle speed tracks it so the
     /// feet don't slide.
-    func walkStep(windowMidX: CGFloat) -> CGFloat {
-        guard let tx = targetX else {
-            if walkVelocity != 0 { walkVelocity = 0; sprite.speed = 1 }
-            return 0
+    func walkStep(windowMid: CGPoint) -> CGVector {
+        guard let t = target else {
+            if velocity != .zero { velocity = .zero; sprite.speed = 1 }
+            return .zero
         }
-        let remaining = tx - windowMidX
-        if abs(remaining) < 2 && abs(walkVelocity) < 0.4 {
-            targetX = nil; walkVelocity = 0; sprite.speed = 1
-            return 0
+        let remaining = CGVector(dx: t.x - windowMid.x, dy: t.y - windowMid.y)
+        let distance = hypot(remaining.dx, remaining.dy)
+        let speed = hypot(velocity.dx, velocity.dy)
+        if distance < 3 && speed < 0.4 {
+            target = nil; velocity = .zero; sprite.speed = 1
+            onArrived?()
+            return .zero
         }
-        // Desired speed scales with distance (natural decel near target), clamped.
-        let desired = max(-maxWalkSpeed, min(maxWalkSpeed, remaining * 0.15))
+        // Desired velocity points at the target, scales with distance
+        // (natural decel near target), clamped to the gait's top speed.
+        var desired = CGVector(dx: remaining.dx * 0.15, dy: remaining.dy * 0.15)
+        let desiredMag = hypot(desired.dx, desired.dy)
+        if desiredMag > maxMoveSpeed {
+            desired.dx *= maxMoveSpeed / desiredMag
+            desired.dy *= maxMoveSpeed / desiredMag
+        }
         // Smooth toward desired → accel-in at start, decel-out at end.
-        walkVelocity += (desired - walkVelocity) * walkEasing
+        velocity.dx += (desired.dx - velocity.dx) * walkEasing
+        velocity.dy += (desired.dy - velocity.dy) * walkEasing
+        // Face the direction of travel, with a dead zone so it doesn't flip-flop.
+        if abs(velocity.dx) > 0.3 {
+            facingLeft = velocity.dx < 0
+            sprite.xScale = facingLeft ? -1 : 1
+        }
         // Sync leg-cycle rate to ground speed so the stride matches travel (no foot-slide).
-        sprite.speed = max(0.35, min(1.6, abs(walkVelocity) / 3.0))
-        return walkVelocity
+        sprite.speed = max(0.5, min(1.4, hypot(velocity.dx, velocity.dy) / strideVelocity))
+        return velocity
     }
 }

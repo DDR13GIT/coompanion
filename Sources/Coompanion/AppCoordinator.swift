@@ -3,7 +3,7 @@ import SpriteKit
 import CoompanionCore
 
 /// Assembles the window, scene, brain, input and audio into a running app,
-/// and drives walking + gravity from a 60fps display timer.
+/// and drives walking from a 60fps display timer.
 @MainActor
 final class AppCoordinator: NSObject, NSApplicationDelegate {
     private let windowSize = NSSize(width: 128, height: 128)
@@ -13,11 +13,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var controller: LocalController!
     private var audio: AudioPlayer!
     private var statusItem: NSStatusItem!
-    private var fallingVelocity: CGFloat = 0
-    private var preciseX: CGFloat = 0       // subpixel x accumulator (window snaps to int px)
-    private var floorY: CGFloat = 0
+    private var brain: BehaviorBrain!
+    private var precise = CGPoint.zero      // subpixel origin accumulator (window snaps to int px)
+    private var roamY: CGFloat = 0          // window-center Y of the walking line (set by drag-drop)
     private var displayTimer: Timer?
-    private var isFalling = false
     private weak var laserItem: NSMenuItem?
     private var laserOn = false
 
@@ -47,24 +46,32 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         window.contentView = view
 
         guard let screen = NSScreen.main else { return }
-        floorY = ScreenGeometry.floorY(visibleFrameMinY: screen.visibleFrame.minY)
+        let floorY = ScreenGeometry.floorY(visibleFrameMinY: screen.visibleFrame.minY)
+        roamY = floorY + windowSize.height / 2
         window.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX, y: floorY))
         window.orderFront(nil)
 
         let lib = AudioLibrary.scan(root: soundsRoot)
         audio = AudioPlayer(library: lib, rng: SeededGenerator(seed: UInt64(Date().timeIntervalSince1970)))
 
-        let brain = BehaviorBrain(rng: SeededGenerator(seed: UInt64.random(in: 0...UInt64.max)))
+        brain = BehaviorBrain(rng: SeededGenerator(seed: UInt64.random(in: 0...UInt64.max)))
+        updateRoamBounds(for: screen)
         controller = LocalController(brain: brain)
         controller.onCommands = { [weak self] commands in
             MainActor.assumeIsolated { self?.apply(commands) }
         }
         input = InputController(window: window)
         input.onEvent = { [weak self] event in
-            MainActor.assumeIsolated { self?.controller.handle(event) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // The drop point becomes the new walking line before the brain
+                // reacts, so the cat settles exactly where it was released.
+                if case .dragEnded = event { self.anchorRoamLineToWindow() }
+                self.controller.handle(event)
+            }
         }
-        scene.onLanded = { [weak self] in
-            MainActor.assumeIsolated { self?.controller.handle(.landed) }
+        scene.onArrived = { [weak self] in
+            MainActor.assumeIsolated { self?.controller.handle(.arrived) }
         }
 
         controller.start()
@@ -78,10 +85,13 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         for c in commands {
             switch c {
             case .playState(let s):
-                if s == .falling { isFalling = true; fallingVelocity = 0 }
                 scene.play(state: s)
-            case .moveTo(let x):
-                scene.walk(towardScreenX: x, windowMidX: window.frame.midX)
+            case .moveTo(let p):
+                // Every destination is pinned to the roam line: the cat only
+                // ever travels along the X axis of where it was last dropped.
+                scene.walk(toward: CGPoint(x: p.x, y: roamY),
+                           windowMid: CGPoint(x: window.frame.midX,
+                                              y: window.frame.midY))
             case .lookAt(let p):
                 scene.look(towardScreenX: p.x, windowMidX: window.frame.midX)
             case .playSound(let cat):
@@ -98,28 +108,20 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     private func stepFrame() {
         guard let screen = NSScreen.main else { return }
-        if isFalling {
-            fallingVelocity += 0.8
-            var o = window.frame.origin
-            o.y -= fallingVelocity
-            if o.y <= floorY {
-                o.y = floorY; isFalling = false; window.setFrameOrigin(o)
-                controller.handle(.landed)
-            } else { window.setFrameOrigin(o) }
-            return
-        }
-        let dx = scene.walkStep(windowMidX: window.frame.midX)
-        if dx != 0 {
+        let v = scene.walkStep(windowMid: CGPoint(x: window.frame.midX,
+                                                  y: window.frame.midY))
+        if v != .zero {
             // Accumulate in float so sub-pixel eased velocity isn't lost to the
             // window's integer-pixel origin snapping (kills slow-speed stutter).
-            preciseX = ScreenGeometry.clampX(preciseX + dx, spriteWidth: windowSize.width,
-                                             screenMinX: screen.visibleFrame.minX,
-                                             screenMaxX: screen.visibleFrame.maxX)
-            var o = window.frame.origin
-            o.x = preciseX.rounded()
-            window.setFrameOrigin(o)
+            precise.x = ScreenGeometry.clampX(precise.x + v.dx, spriteWidth: windowSize.width,
+                                              screenMinX: screen.visibleFrame.minX,
+                                              screenMaxX: screen.visibleFrame.maxX)
+            precise.y = ScreenGeometry.clampY(precise.y + v.dy, spriteHeight: windowSize.height,
+                                              screenMinY: screen.visibleFrame.minY,
+                                              screenMaxY: screen.visibleFrame.maxY)
+            window.setFrameOrigin(NSPoint(x: precise.x.rounded(), y: precise.y.rounded()))
         } else {
-            preciseX = window.frame.origin.x   // resync when idle/dragged/fallen moved it
+            precise = window.frame.origin      // resync when idle/dragged/fallen moved it
         }
     }
 
@@ -127,13 +129,15 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "🐱"
         let menu = NSMenu()
-        menu.addItem(withTitle: "Sleep", action: #selector(menuSleep), keyEquivalent: "")
-        menu.addItem(withTitle: "Come here", action: #selector(menuCome), keyEquivalent: "")
+        let sleep = menu.addItem(withTitle: "Sleep", action: #selector(menuSleep), keyEquivalent: "")
+        let come = menu.addItem(withTitle: "Come here", action: #selector(menuCome), keyEquivalent: "")
         let laser = NSMenuItem(title: "Laser mode", action: #selector(menuLaser), keyEquivalent: "")
         menu.addItem(laser)
         menu.addItem(.separator())
+        // Quit keeps a nil target so the action resolves to NSApp via the responder
+        // chain; pointing it at self would fail validation and disable the item.
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.items.forEach { $0.target = self }
+        [sleep, come, laser].forEach { $0.target = self }
         statusItem.menu = menu
         laserItem = laser
     }
@@ -166,17 +170,39 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     private func recomputeFloor() {
         guard let screen = NSScreen.main else { return }
-        floorY = ScreenGeometry.floorY(visibleFrameMinY: screen.visibleFrame.minY)
         var o = window.frame.origin
-        if ScreenGeometry.isOffscreen(originX: o.x, spriteWidth: windowSize.width,
-                                      screenMinX: screen.visibleFrame.minX,
-                                      screenMaxX: screen.visibleFrame.maxX) {
-            o.x = ScreenGeometry.clampX(o.x, spriteWidth: windowSize.width,
-                                        screenMinX: screen.visibleFrame.minX,
-                                        screenMaxX: screen.visibleFrame.maxX)
-        }
-        o.y = floorY
+        o.x = ScreenGeometry.clampX(o.x, spriteWidth: windowSize.width,
+                                    screenMinX: screen.visibleFrame.minX,
+                                    screenMaxX: screen.visibleFrame.maxX)
+        o.y = ScreenGeometry.clampY(o.y, spriteHeight: windowSize.height,
+                                    screenMinY: screen.visibleFrame.minY,
+                                    screenMaxY: screen.visibleFrame.maxY)
         window.setFrameOrigin(o)
+        // Re-anchor the roam line to wherever the cat ended up after clamping,
+        // so a vanished monitor can't leave the line off screen.
+        anchorRoamLineToWindow()
+    }
+
+    /// The cat roams a horizontal line only: zero-height rect whose Y is the
+    /// window-center of the last drop point. Wander targets are window centers,
+    /// so X is inset by half the window to keep the cat fully on screen.
+    private func updateRoamBounds(for screen: NSScreen) {
+        let minX = screen.visibleFrame.minX + windowSize.width / 2
+        let maxX = screen.visibleFrame.maxX - windowSize.width / 2
+        brain.roamBounds = CGRect(x: minX, y: roamY,
+                                  width: max(0, maxX - minX),
+                                  height: 0)
+    }
+
+    /// Make the window's current center Y the walking line (clamped on screen).
+    private func anchorRoamLineToWindow() {
+        guard let screen = NSScreen.main else { return }
+        let clampedOriginY = ScreenGeometry.clampY(window.frame.origin.y,
+                                                   spriteHeight: windowSize.height,
+                                                   screenMinY: screen.visibleFrame.minY,
+                                                   screenMaxY: screen.visibleFrame.maxY)
+        roamY = clampedOriginY + windowSize.height / 2
+        updateRoamBounds(for: screen)
     }
 
     private func userOverride(_ rel: String) -> URL? {

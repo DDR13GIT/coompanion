@@ -7,20 +7,38 @@
 //   framesDir  = ./frames
 //   outputPath = Sources/Coompanion/Resources/sprites/mini.png
 //
-// Expects files named frame_00.png ... frame_15.png (00-13 required, 14-15 optional).
-// Each input frame is scaled to fit a 64x64 cell (aspect preserved, centered) and
-// placed into a 4x4 grid (256x256), row-major, top-left = index 0. Transparent bg.
+// Takes every "NN-*.png" in framesDir, sorts by the leading frame number, and
+// packs them row-major (top-left = index 0) into a 6-column grid. Each frame is
+// scaled to fit a 512x512 cell (aspect preserved, centered). Transparent bg.
 import AppKit
 
-let frameSize = 64
-let cols = 4
-let rows = 4
-let totalWidth = frameSize * cols   // 256
-let totalHeight = frameSize * rows  // 256
+let cellSize = 512
+let cols = 6
 
 let args = CommandLine.arguments
 let framesDir = args.count > 1 ? args[1] : "frames"
 let outputPath = args.count > 2 ? args[2] : "Sources/Coompanion/Resources/sprites/mini.png"
+
+// Collect NN-*.png frames sorted by their numeric prefix.
+let dirURL = URL(fileURLWithPath: framesDir)
+let entries = (try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil)) ?? []
+let frames: [(index: Int, url: URL)] = entries
+    .filter { $0.pathExtension.lowercased() == "png" }
+    .compactMap { url in
+        let prefix = url.lastPathComponent.prefix(while: { $0.isNumber })
+        guard let n = Int(prefix) else { return nil }
+        return (n, url)
+    }
+    .sorted { $0.index < $1.index }
+
+guard !frames.isEmpty else { fatalError("No NN-*.png frames found in \(framesDir)") }
+for (slot, frame) in frames.enumerated() where slot != frame.index {
+    fatalError("Frame numbering has a gap or duplicate: expected \(slot), got \(frame.index) (\(frame.url.lastPathComponent))")
+}
+
+let rows = (frames.count + cols - 1) / cols
+let totalWidth = cellSize * cols
+let totalHeight = cellSize * rows
 
 let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -38,17 +56,6 @@ guard let cg = CGContext(
 cg.clear(CGRect(x: 0, y: 0, width: totalWidth, height: totalHeight))
 cg.interpolationQuality = .high
 
-func loadFrame(_ index: Int) -> CGImage? {
-    let name = String(format: "frame_%02d.png", index)
-    let url = URL(fileURLWithPath: framesDir).appendingPathComponent(name)
-    guard FileManager.default.fileExists(atPath: url.path),
-          let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-          let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
-        return nil
-    }
-    return img
-}
-
 // Scale image to fit cell, preserve aspect, center inside cell.
 func placedRect(imgW: Int, imgH: Int, cell: CGRect) -> CGRect {
     let scale = min(cell.width / CGFloat(imgW), cell.height / CGFloat(imgH))
@@ -62,25 +69,22 @@ func placedRect(imgW: Int, imgH: Int, cell: CGRect) -> CGRect {
     )
 }
 
-var placed = 0
-var missing: [Int] = []
-for i in 0..<(cols * rows) {
-    guard let img = loadFrame(i) else {
-        if i < 14 { missing.append(i) }   // 14,15 are optional spares
-        continue
+for (i, url) in frames {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+        fatalError("Failed to load \(url.path)")
     }
     let col = i % cols
     let row = i / cols
     // PNG sheet uses top-left origin; CGContext is bottom-left, so flip the row.
     let cgRow = rows - 1 - row
     let cell = CGRect(
-        x: CGFloat(col * frameSize),
-        y: CGFloat(cgRow * frameSize),
-        width: CGFloat(frameSize),
-        height: CGFloat(frameSize)
+        x: CGFloat(col * cellSize),
+        y: CGFloat(cgRow * cellSize),
+        width: CGFloat(cellSize),
+        height: CGFloat(cellSize)
     )
     cg.draw(img, in: placedRect(imgW: img.width, imgH: img.height, cell: cell))
-    placed += 1
 }
 
 guard let cgImage = cg.makeImage() else { fatalError("Failed to create CGImage") }
@@ -96,8 +100,4 @@ guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, "public.png" a
 CGImageDestinationAddImage(dest, cgImage, nil)
 guard CGImageDestinationFinalize(dest) else { fatalError("Failed to write PNG") }
 
-print("Wrote \(outputPath) — \(placed) frame(s) placed.")
-if !missing.isEmpty {
-    let names = missing.map { String(format: "frame_%02d.png", $0) }.joined(separator: ", ")
-    print("WARNING missing required frames: \(names) (cells left transparent)")
-}
+print("Wrote \(outputPath) — \(frames.count) frames in a \(cols)x\(rows) grid of \(cellSize)px cells.")

@@ -14,17 +14,17 @@ public enum TransitionTable {
         switch state {
         case .idle:
             return [
-                .init(state: .sit,   weight: 0.30),
-                .init(state: .walk,  weight: 0.25 + config.energy * 0.25),
-                .init(state: .groom, weight: 0.15),
+                .init(state: .sit,   weight: 0.35),
+                .init(state: .walk,  weight: 0.12 + config.energy * 0.10),
+                .init(state: .groom, weight: 0.18),
                 .init(state: .sleep, weight: 0.10 * (1 - config.energy)),
-                .init(state: .meow,  weight: 0.10 * config.talkativeness),
-                .init(state: .idle,  weight: 0.10),
+                .init(state: .meow,  weight: 0.08 * config.talkativeness),
+                .init(state: .idle,  weight: 0.15),
             ]
         case .walk:
             return [
-                .init(state: .idle, weight: 0.40),
-                .init(state: .walk, weight: 0.30),
+                .init(state: .idle, weight: 0.55),
+                .init(state: .walk, weight: 0.15),
                 .init(state: .sit,  weight: 0.30),
             ]
         case .sit:
@@ -37,14 +37,14 @@ public enum TransitionTable {
         case .sleep:
             return [
                 .init(state: .sleep, weight: 0.80),
-                .init(state: .groom, weight: 0.20),
+                .init(state: .wake,  weight: 0.20),
             ]
         case .groom:
             return [
                 .init(state: .idle, weight: 0.60),
                 .init(state: .sit,  weight: 0.40),
             ]
-        case .meow, .lookAtCursor, .startled:
+        case .meow, .lookAtCursor, .startled, .wake, .land:
             return [.init(state: .idle, weight: 1.0)]
         case .chase, .dragged, .falling:
             return [.init(state: state, weight: 1.0)]

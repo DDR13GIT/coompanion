@@ -21,4 +21,14 @@ func runTransitionTableTests(_ t: TestRunner) {
         let sleep = cands.first { $0.state == .sleep }!.weight
         t.expect(walk > sleep)
     }
+    t.test("sleepCanOnlyWakeOrKeepSleeping") {
+        let cands = TransitionTable.candidates(from: .sleep, config: .default)
+        t.expectEqual(Set(cands.map { $0.state }), Set([.sleep, .wake]))
+    }
+    t.test("transitionalStatesReturnToIdle") {
+        for state in [PetState.wake, .land, .startled, .meow] {
+            let cands = TransitionTable.candidates(from: state, config: .default)
+            t.expectEqual(cands.map { $0.state }, [.idle])
+        }
+    }
 }

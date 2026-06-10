@@ -13,6 +13,12 @@ public enum ScreenGeometry {
         return min(max(x, screenMinX), maxOrigin)
     }
 
+    public static func clampY(_ y: CGFloat, spriteHeight: CGFloat,
+                              screenMinY: CGFloat, screenMaxY: CGFloat) -> CGFloat {
+        let maxOrigin = max(screenMinY, screenMaxY - spriteHeight)
+        return min(max(y, screenMinY), maxOrigin)
+    }
+
     public static func isOffscreen(originX: CGFloat, spriteWidth: CGFloat,
                                    screenMinX: CGFloat, screenMaxX: CGFloat) -> Bool {
         originX + spriteWidth < screenMinX || originX > screenMaxX
