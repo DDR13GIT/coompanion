@@ -2,3 +2,8 @@
 *.app/
 .DS_Store
 DerivedData/
+output/
+.swiftpm/
+*.o
+*.d
+*.dia
