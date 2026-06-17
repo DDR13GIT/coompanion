@@ -12,5 +12,6 @@ runSpriteSheetSlicerTests(t)
 runAudioLibraryTests(t)
 runScreenGeometryTests(t)
 runAITypesTests(t)
+runOllamaPlannerTests(t)
 
 t.finish()
