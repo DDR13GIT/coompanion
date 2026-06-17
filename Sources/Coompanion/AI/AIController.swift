@@ -86,4 +86,11 @@ final class AIController {
         guard !commands.isEmpty else { return }
         onCommands?(commands)
     }
+
+    deinit {
+        // @MainActor final class is always torn down on the main actor
+        MainActor.assumeIsolated {
+            tickTimer?.invalidate()
+        }
+    }
 }
