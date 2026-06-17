@@ -32,14 +32,20 @@ public final class ContextGatherer {
     private func fetchCalendarEvents() async -> [MiniContext.CalendarEvent] {
         guard (try? await store.requestFullAccessToEvents()) == true else { return [] }
         let now = Date()
-        let end = Calendar.current.date(byAdding: .hour, value: 24, to: now)!
+        let end = Calendar.current.date(byAdding: .hour, value: 24, to: now)
+            ?? now.addingTimeInterval(24 * 3600)
         let pred = store.predicateForEvents(withStart: now, end: end, calendars: nil)
-        return store.events(matching: pred).prefix(3).map { event in
-            MiniContext.CalendarEvent(
-                title: event.title ?? "Untitled",
-                startsInMinutes: max(0, Int(event.startDate.timeIntervalSince(now) / 60)),
-                durationMinutes: Int(event.endDate.timeIntervalSince(event.startDate) / 60)
-            )
+        return await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async { [store] in
+                let events = store.events(matching: pred).prefix(3).map { event in
+                    MiniContext.CalendarEvent(
+                        title: event.title ?? "Untitled",
+                        startsInMinutes: max(0, Int(event.startDate.timeIntervalSince(now) / 60)),
+                        durationMinutes: Int(event.endDate.timeIntervalSince(event.startDate) / 60)
+                    )
+                }
+                cont.resume(returning: Array(events))
+            }
         }
     }
 
@@ -84,6 +90,7 @@ public final class ContextGatherer {
 
     // MARK: - Idle time
 
+    // Fast syscall — no dispatch needed; takes <1 µs
     private func idleSeconds() -> Int {
         // Minimum of mouse and keyboard idle — user is "active" if either moved recently
         let mouse = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .mouseMoved)
