@@ -15,7 +15,7 @@ public final class OllamaPlanner {
     public static let urgentPollInterval:   TimeInterval = 60
     public static let urgentThresholdMinutes             = 15
     public static let urgentDebounceInterval: TimeInterval = 30
-    public static let requestTimeout:       TimeInterval = 8
+    public static let requestTimeout:       TimeInterval = 45
 
     // MARK: - Callbacks
 
@@ -136,7 +136,10 @@ public final class OllamaPlanner {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else {
+            let body = String(data: data, encoding: .utf8) ?? "<unreadable>"
+            print("[OllamaPlanner] HTTP \(status): \(body)")
             throw URLError(.badServerResponse)
         }
         return data
