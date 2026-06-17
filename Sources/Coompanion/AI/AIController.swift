@@ -15,7 +15,7 @@ final class AIController {
     private let logger  = Logger(subsystem: "com.mini.coompanion", category: "AIController")
     private let brain:  BehaviorBrain
     private let queue   = ScriptQueue()
-    private let planner = OllamaPlanner()
+    private let planner: OllamaPlanner
     private var tickTimer: Timer?
     private var mode: Mode = .fallbackDice
 
@@ -23,6 +23,8 @@ final class AIController {
 
     init(brain: BehaviorBrain) {
         self.brain = brain
+        let soul = SoulLoader.load()
+        self.planner = OllamaPlanner(soul: soul)
     }
 
     // MARK: - Lifecycle

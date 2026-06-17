@@ -29,8 +29,11 @@ public final class OllamaPlanner {
     private var lastUrgentCall: Date = .distantPast
     private var stateProvider:  (() -> PetState)?
 
-    public init(config: OllamaConfig = .load()) {
+    public let soul: String
+
+    public init(config: OllamaConfig = .load(), soul: String = "") {
         self.config = config
+        self.soul = soul
         logger.info("OllamaPlanner init — model: \(config.model, privacy: .public), endpoint: \(config.endpoint, privacy: .public)")
     }
 
@@ -119,17 +122,21 @@ public final class OllamaPlanner {
             data: try JSONEncoder.mini.encode(context),
             encoding: .utf8) ?? "{}"
 
+        let soulSection = soul.isEmpty ? "" : "\(soul)\n\n---\n\n"
         let systemPrompt = """
-        You are Mini's behavior planner. Given the user's schedule context, plan Mini \
-        the cat's behaviors for the next 120 seconds.
+        \(soulSection)You are Mini's behavior planner. Given the user's schedule context, \
+        plan Mini's behaviors for the next 120 seconds. \
+        Speech bubbles must sound exactly like Mini's voice described above — \
+        short, cat-like, and in character.
         Reply with ONLY valid JSON — no commentary, no markdown:
-        {"plan":[{"offset_s":0,"action":"walk"},{"offset_s":30,"action":"sit","bubble":"Meeting in 5!","sound":"meow"}],"reasoning":"brief reason"}
+        {"plan":[{"offset_s":0,"action":"walk"},{"offset_s":30,"action":"sit","bubble":"meeting in 8 minutes. suspicious.","sound":"meow"}],"reasoning":"brief reason"}
         Rules:
         - Valid actions: idle, walk, sit, sleep, groom, meow
         - Valid sounds: meow, purr, chirp, startle
-        - bubble and sound are optional; include bubble only when informing the user is important
+        - bubble and sound are optional; include bubble only when the situation genuinely warrants Mini saying something
+        - bubble text must be short (≤12 words), in Mini's voice, lowercase preferred
         - offset_s must be 0–130; plan should cover the full 120 seconds
-        - If a calendar event starts in ≤15 min, include a bubble step with the event title
+        - If a calendar event starts in ≤15 min, include an agitated bubble step mentioning it in Mini's voice
         """
         let body: [String: Any] = [
             "model":   config.model,
