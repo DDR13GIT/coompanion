@@ -1,21 +1,18 @@
 @preconcurrency import EventKit
 import Foundation
+import OSLog
 import CoompanionCore
 
-/// Drives periodic Ollama calls: a 120 s heartbeat + a 60 s urgent-event poll.
-/// parsePlan(from:) is public+static so tests can call it directly without networking.
+/// Drives periodic Ollama calls: heartbeat + urgent-event poll.
+/// All timing/model constants come from OllamaConfig (loaded from
+/// ~/Library/Application Support/Coompanion/config.json at init).
+/// parsePlan(from:) is public+static so tests can call it without networking.
 @MainActor
 public final class OllamaPlanner {
 
     // MARK: - Configuration
 
-    public static let endpoint              = URL(string: "http://localhost:11434/api/chat")!
-    public static let model                 = "hf.co/yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF:Q4_K_M"
-    public static let heartbeatInterval:    TimeInterval = 120
-    public static let urgentPollInterval:   TimeInterval = 60
-    public static let urgentThresholdMinutes             = 15
-    public static let urgentDebounceInterval: TimeInterval = 30
-    public static let requestTimeout:       TimeInterval = 45
+    public let config: OllamaConfig
 
     // MARK: - Callbacks
 
@@ -24,14 +21,18 @@ public final class OllamaPlanner {
 
     // MARK: - Private state
 
-    private let gatherer       = ContextGatherer()
-    private let eventStore     = EKEventStore()
+    private let logger      = Logger(subsystem: "com.mini.coompanion", category: "OllamaPlanner")
+    private let gatherer    = ContextGatherer()
+    private let eventStore  = EKEventStore()
     private var heartbeatTask:  Task<Void, Never>?
     private var urgentTask:     Task<Void, Never>?
     private var lastUrgentCall: Date = .distantPast
     private var stateProvider:  (() -> PetState)?
 
-    public init() {}
+    public init(config: OllamaConfig = .load()) {
+        self.config = config
+        logger.info("OllamaPlanner init — model: \(config.model, privacy: .public), endpoint: \(config.endpoint, privacy: .public)")
+    }
 
     // MARK: - Lifecycle
 
@@ -39,11 +40,13 @@ public final class OllamaPlanner {
         stateProvider = currentState
         scheduleHeartbeat()
         scheduleUrgentWatch()
+        logger.info("OllamaPlanner started — heartbeat: \(self.config.heartbeatIntervalSecs)s, urgentPoll: \(self.config.urgentPollIntervalSecs)s")
     }
 
     public func stop() {
         heartbeatTask?.cancel(); heartbeatTask = nil
         urgentTask?.cancel();    urgentTask    = nil
+        logger.info("OllamaPlanner stopped")
     }
 
     // MARK: - Scheduling
@@ -53,7 +56,7 @@ public final class OllamaPlanner {
             guard let self else { return }
             while !Task.isCancelled {
                 await self.requestPlan(trigger: .heartbeat)
-                try? await Task.sleep(for: .seconds(Self.heartbeatInterval))
+                try? await Task.sleep(for: .seconds(self.config.heartbeatIntervalSecs))
             }
         }
     }
@@ -62,9 +65,9 @@ public final class OllamaPlanner {
         urgentTask = Task { @MainActor [weak self] in
             guard let self else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(Self.urgentPollInterval))
+                try? await Task.sleep(for: .seconds(self.config.urgentPollIntervalSecs))
                 let sinceLastUrgent = Date().timeIntervalSince(self.lastUrgentCall)
-                guard sinceLastUrgent > Self.urgentDebounceInterval else { continue }
+                guard sinceLastUrgent > self.config.urgentDebounceSecs else { continue }
                 guard await self.hasUpcomingUrgentEvent() else { continue }
                 self.lastUrgentCall = Date()
                 await self.requestPlan(trigger: .urgentEvent)
@@ -76,8 +79,8 @@ public final class OllamaPlanner {
         guard (try? await eventStore.requestFullAccessToEvents()) == true else { return false }
         let now    = Date()
         let window = Calendar.current.date(byAdding: .minute,
-                                           value: Self.urgentThresholdMinutes, to: now)
-                     ?? now.addingTimeInterval(TimeInterval(Self.urgentThresholdMinutes * 60))
+                                           value: config.urgentThresholdMinutes, to: now)
+                     ?? now.addingTimeInterval(TimeInterval(config.urgentThresholdMinutes * 60))
         let pred = eventStore.predicateForEvents(withStart: now, end: window, calendars: nil)
         return await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async { [eventStore] in
@@ -92,19 +95,26 @@ public final class OllamaPlanner {
         guard let stateProvider else { return }
         let state   = stateProvider()
         let context = await gatherer.gather(currentState: state, trigger: trigger)
+        logger.debug("Requesting plan — trigger: \(String(describing: trigger), privacy: .public), state: \(String(describing: state), privacy: .public)")
         do {
             let data = try await callOllama(context: context)
             if let plan = try? Self.parsePlan(from: data) {
+                logger.info("Plan received — \(plan.steps.count) steps, reasoning: \(plan.reasoning ?? "none", privacy: .public)")
                 onPlan?(plan)
             } else {
+                logger.warning("Plan parse failed — falling back to dice")
                 onFallback?()
             }
         } catch {
+            logger.error("Ollama call failed — \(error.localizedDescription, privacy: .public)")
             onFallback?()
         }
     }
 
     private func callOllama(context: MiniContext) async throws -> Data {
+        guard let endpointURL = URL(string: config.endpoint) else {
+            throw URLError(.badURL)
+        }
         let contextJSON = String(
             data: try JSONEncoder.mini.encode(context),
             encoding: .utf8) ?? "{}"
@@ -122,7 +132,7 @@ public final class OllamaPlanner {
         - If a calendar event starts in ≤15 min, include a bubble step with the event title
         """
         let body: [String: Any] = [
-            "model":   Self.model,
+            "model":   config.model,
             "messages": [
                 ["role": "system", "content": systemPrompt],
                 ["role": "user",   "content": contextJSON]
@@ -130,16 +140,17 @@ public final class OllamaPlanner {
             "format": "json",
             "stream": false
         ]
-        var request = URLRequest(url: Self.endpoint, timeoutInterval: Self.requestTimeout)
+        var request = URLRequest(url: endpointURL, timeoutInterval: config.requestTimeoutSecs)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        logger.debug("POST \(self.config.endpoint, privacy: .public) — timeout: \(self.config.requestTimeoutSecs)s")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard status == 200 else {
             let body = String(data: data, encoding: .utf8) ?? "<unreadable>"
-            print("[OllamaPlanner] HTTP \(status): \(body)")
+            logger.error("HTTP \(status) from Ollama: \(body, privacy: .public)")
             throw URLError(.badServerResponse)
         }
         return data
@@ -164,4 +175,3 @@ public final class OllamaPlanner {
         return BehaviorPlan(steps: capped, reasoning: rawPlan.reasoning)
     }
 }
-
