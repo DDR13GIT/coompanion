@@ -25,4 +25,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+ENTITLEMENTS="$(dirname "$0")/../Sources/Coompanion/Resources/Coompanion.entitlements"
+codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP"
 echo "Built $APP"
