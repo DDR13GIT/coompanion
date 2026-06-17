@@ -15,16 +15,18 @@ final class BubbleOverlay {
         label.textColor       = .labelColor
         label.backgroundColor = .clear
         label.isBordered      = false
-        label.sizeToFit()
-
         let padding: CGFloat = 10
-        let labelWidth  = min(label.frame.width, 200 - padding * 2)
+        let maxLabelWidth = 200 - padding * 2
+        label.preferredMaxLayoutWidth = maxLabelWidth
+        label.sizeToFit()
+        let labelWidth  = min(label.frame.width, maxLabelWidth)
+        let labelHeight = label.frame.height
+
         let contentSize = NSSize(
             width:  labelWidth + padding * 2,
-            height: label.frame.height + padding * 2
+            height: labelHeight + padding * 2
         )
-        label.frame = NSRect(x: padding, y: padding,
-                             width: labelWidth, height: label.frame.height)
+        label.frame = NSRect(x: padding, y: padding, width: labelWidth, height: labelHeight)
 
         let bg = NSView(frame: NSRect(origin: .zero, size: contentSize))
         bg.wantsLayer              = true
