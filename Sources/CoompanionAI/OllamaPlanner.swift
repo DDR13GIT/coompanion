@@ -123,6 +123,9 @@ public final class OllamaPlanner {
             encoding: .utf8) ?? "{}"
 
         let soulSection = soul.isEmpty ? "" : "\(soul)\n\n---\n\n"
+        let screenLine  = config.screenAwareness
+            ? "- A screenshot of the user's current screen may be included. If so, notice what they are working on and let it color Mini's behavior or bubble — briefly, in character, only if interesting.\n"
+            : ""
         let systemPrompt = """
         \(soulSection)You are Mini's behavior planner. Given the user's schedule context, \
         plan Mini's behaviors for the next 120 seconds. \
@@ -137,12 +140,20 @@ public final class OllamaPlanner {
         - bubble text must be short (≤12 words), in Mini's voice, lowercase preferred
         - offset_s must be 0–130; plan should cover the full 120 seconds
         - If a calendar event starts in ≤15 min, include an agitated bubble step mentioning it in Mini's voice
+        \(screenLine)
         """
+
+        var userMessage: [String: Any] = ["role": "user", "content": contextJSON]
+        if config.screenAwareness, let screenshot = ScreenCapture.captureBase64() {
+            userMessage["images"] = [screenshot]
+            logger.debug("Screenshot included in request")
+        }
+
         let body: [String: Any] = [
             "model":   config.model,
             "messages": [
                 ["role": "system", "content": systemPrompt],
-                ["role": "user",   "content": contextJSON]
+                userMessage
             ],
             "format": "json",
             "stream": false

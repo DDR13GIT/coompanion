@@ -23,16 +23,16 @@ final class AIController {
 
     init(brain: BehaviorBrain) {
         self.brain = brain
-        let soul = SoulLoader.load()
-        self.planner = OllamaPlanner(soul: soul)
+        self.planner = OllamaPlanner(soul: SoulLoader.load())
     }
 
     // MARK: - Lifecycle
 
     func start() {
-        queue.onCommands  = { [weak self] cmds in self?.emit(cmds) }
-        queue.onBubble    = { [weak self] text in self?.onBubble?(text) }
-        queue.onExhausted = { [weak self] in self?.enterFallback() }
+        queue.onCommands        = { [weak self] cmds in self?.emit(cmds) }
+        queue.onBubble          = { [weak self] text in self?.onBubble?(text) }
+        queue.onExhausted       = { [weak self] in self?.enterFallback() }
+        queue.onWalkDestination = { [weak self] in self?.randomRoamPoint() }
 
         planner.onPlan     = { [weak self] plan in self?.receivePlan(plan) }
         planner.onFallback = { [weak self] in self?.enterFallback() }
@@ -85,33 +85,38 @@ final class AIController {
 
     private func fallbackTick() {
         guard mode == .fallbackDice else { return }
-        emit(brain.tick())
+        // BehaviorBrain only appends moveTo on state entry, not on re-tick of same
+        // state — catch that here so the cat keeps moving while in walk.
+        let cmds = brain.tick()
+        let hasWalk   = cmds.contains { if case .playState(.walk) = $0 { return true }; return false }
+        let hasMoveTo = cmds.contains { if case .moveTo         = $0 { return true }; return false }
+        if hasWalk && !hasMoveTo, let dest = randomRoamPoint() {
+            emit(cmds + [.moveTo(dest)])
+        } else {
+            emit(cmds)
+        }
     }
 
     private func emit(_ commands: [Command]) {
         guard !commands.isEmpty else { return }
-        var out = commands
-        // ScriptQueue only emits playState — walk needs a destination or the cat animates in place
-        let hasWalk = commands.contains { if case .playState(.walk) = $0 { return true }; return false }
-        let hasMoveTo = commands.contains { if case .moveTo = $0 { return true }; return false }
-        if hasWalk && !hasMoveTo, let dest = randomRoamPoint() {
-            logger.debug("Walk without moveTo — appending dest \(dest.x, privacy: .public),\(dest.y, privacy: .public)")
-            out.append(.moveTo(dest))
-        }
-        onCommands?(out)
+        onCommands?(commands)
     }
 
+    /// Random destination biased toward the left or right 25% of the roam area
+    /// so the cat always has to cross a meaningful distance.
     private func randomRoamPoint() -> CGPoint? {
         let b = brain.roamBounds
         guard b.width > 0 else { return nil }
-        return CGPoint(x: CGFloat.random(in: b.minX...b.maxX),
-                       y: CGFloat.random(in: b.minY...b.maxY))
+        let quarter = b.width * 0.25
+        let x: CGFloat = Bool.random()
+            ? CGFloat.random(in: b.minX ... b.minX + quarter)
+            : CGFloat.random(in: b.maxX - quarter ... b.maxX)
+        let y = b.minY == b.maxY ? b.minY : CGFloat.random(in: b.minY ... b.maxY)
+        logger.debug("Roam dest: (\(x, privacy: .public), \(y, privacy: .public)) bounds w=\(b.width, privacy: .public)")
+        return CGPoint(x: x, y: y)
     }
 
     deinit {
-        // @MainActor final class is always torn down on the main actor
-        MainActor.assumeIsolated {
-            tickTimer?.invalidate()
-        }
+        MainActor.assumeIsolated { tickTimer?.invalidate() }
     }
 }

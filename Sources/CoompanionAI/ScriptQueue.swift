@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import CoompanionCore
 
@@ -9,6 +10,8 @@ public final class ScriptQueue {
     public var onCommands: (([Command]) -> Void)?
     public var onBubble: ((String) -> Void)?
     public var onExhausted: (() -> Void)?
+    /// Called when a walk step fires; return a destination or nil to skip moveTo.
+    public var onWalkDestination: (() -> CGPoint?)?
 
     private var pendingSteps: [BehaviorPlan.PlanStep] = []
     private var activeTimer: DispatchSourceTimer?
@@ -54,6 +57,9 @@ public final class ScriptQueue {
         var commands: [Command] = []
         if let state = PetState(rawValue: step.action) {
             commands.append(.playState(state))
+            if state == .walk, let dest = onWalkDestination?() {
+                commands.append(.moveTo(dest))
+            }
         }
         if let soundRaw = step.sound, let sound = SoundCategory(rawValue: soundRaw) {
             commands.append(.playSound(sound))

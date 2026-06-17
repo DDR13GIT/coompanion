@@ -92,9 +92,6 @@ public final class ContextGatherer {
 
     // Fast syscall — no dispatch needed; takes <1 µs
     private func idleSeconds() -> Int {
-        // Minimum of mouse and keyboard idle — user is "active" if either moved recently
-        let mouse = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .mouseMoved)
-        let key   = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
-        return Int(min(mouse, key))
+        Int(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown))
     }
 }

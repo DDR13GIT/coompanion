@@ -11,17 +11,19 @@ public struct OllamaConfig: Decodable, Sendable {
     public let urgentPollIntervalSecs: TimeInterval
     public let urgentThresholdMinutes: Int
     public let urgentDebounceSecs:     TimeInterval
+    public let screenAwareness:        Bool
 
     // MARK: - Defaults
 
     public static let `default` = OllamaConfig(
         model:                  "hf.co/yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF:Q4_K_M",
         endpoint:               "http://localhost:11434/api/chat",
-        heartbeatIntervalSecs:  120,
+        heartbeatIntervalSecs:  50,
         requestTimeoutSecs:     45,
-        urgentPollIntervalSecs: 60,
+        urgentPollIntervalSecs: 20,
         urgentThresholdMinutes: 15,
-        urgentDebounceSecs:     30
+        urgentDebounceSecs:     30,
+        screenAwareness:        true
     )
 
     // MARK: - Load
@@ -49,6 +51,7 @@ public struct OllamaConfig: Decodable, Sendable {
         case urgentPollIntervalSecs = "urgent_poll_interval_seconds"
         case urgentThresholdMinutes = "urgent_threshold_minutes"
         case urgentDebounceSecs     = "urgent_debounce_seconds"
+        case screenAwareness        = "screen_awareness"
     }
 
     public init(from decoder: Decoder) throws {
@@ -61,11 +64,13 @@ public struct OllamaConfig: Decodable, Sendable {
         urgentPollIntervalSecs = try d.decodeIfPresent(TimeInterval.self, forKey: .urgentPollIntervalSecs) ?? def.urgentPollIntervalSecs
         urgentThresholdMinutes = try d.decodeIfPresent(Int.self,          forKey: .urgentThresholdMinutes) ?? def.urgentThresholdMinutes
         urgentDebounceSecs     = try d.decodeIfPresent(TimeInterval.self, forKey: .urgentDebounceSecs)     ?? def.urgentDebounceSecs
+        screenAwareness        = try d.decodeIfPresent(Bool.self,         forKey: .screenAwareness)        ?? def.screenAwareness
     }
 
     private init(model: String, endpoint: String, heartbeatIntervalSecs: TimeInterval,
                  requestTimeoutSecs: TimeInterval, urgentPollIntervalSecs: TimeInterval,
-                 urgentThresholdMinutes: Int, urgentDebounceSecs: TimeInterval) {
+                 urgentThresholdMinutes: Int, urgentDebounceSecs: TimeInterval,
+                 screenAwareness: Bool) {
         self.model                  = model
         self.endpoint               = endpoint
         self.heartbeatIntervalSecs  = heartbeatIntervalSecs
@@ -73,5 +78,6 @@ public struct OllamaConfig: Decodable, Sendable {
         self.urgentPollIntervalSecs = urgentPollIntervalSecs
         self.urgentThresholdMinutes = urgentThresholdMinutes
         self.urgentDebounceSecs     = urgentDebounceSecs
+        self.screenAwareness        = screenAwareness
     }
 }
