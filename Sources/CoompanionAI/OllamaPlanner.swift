@@ -10,7 +10,7 @@ public final class OllamaPlanner {
     // MARK: - Configuration
 
     public static let endpoint              = URL(string: "http://localhost:11434/api/chat")!
-    public static let model                 = "gemma4:12b"
+    public static let model                 = "hf.co/yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF:Q4_K_M"
     public static let heartbeatInterval:    TimeInterval = 120
     public static let urgentPollInterval:   TimeInterval = 60
     public static let urgentThresholdMinutes             = 15
