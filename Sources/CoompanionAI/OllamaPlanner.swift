@@ -49,7 +49,7 @@ public final class OllamaPlanner {
     // MARK: - Scheduling
 
     private func scheduleHeartbeat() {
-        heartbeatTask = Task { [weak self] in
+        heartbeatTask = Task { @MainActor [weak self] in
             guard let self else { return }
             while !Task.isCancelled {
                 await self.requestPlan(trigger: .heartbeat)
@@ -59,13 +59,14 @@ public final class OllamaPlanner {
     }
 
     private func scheduleUrgentWatch() {
-        urgentTask = Task { [weak self] in
+        urgentTask = Task { @MainActor [weak self] in
             guard let self else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(Self.urgentPollInterval))
                 let sinceLastUrgent = Date().timeIntervalSince(self.lastUrgentCall)
                 guard sinceLastUrgent > Self.urgentDebounceInterval else { continue }
                 guard await self.hasUpcomingUrgentEvent() else { continue }
+                self.lastUrgentCall = Date()
                 await self.requestPlan(trigger: .urgentEvent)
             }
         }
@@ -88,10 +89,9 @@ public final class OllamaPlanner {
     // MARK: - LLM call
 
     private func requestPlan(trigger: MiniContext.Trigger) async {
-        let state   = stateProvider?() ?? .idle
+        guard let stateProvider else { return }
+        let state   = stateProvider()
         let context = await gatherer.gather(currentState: state, trigger: trigger)
-        if trigger == .urgentEvent { lastUrgentCall = Date() }
-
         do {
             let data = try await callOllama(context: context)
             if let plan = try? Self.parsePlan(from: data) {
@@ -106,7 +106,7 @@ public final class OllamaPlanner {
 
     private func callOllama(context: MiniContext) async throws -> Data {
         let contextJSON = String(
-            data: (try? JSONEncoder.mini.encode(context)) ?? Data(),
+            data: try JSONEncoder.mini.encode(context),
             encoding: .utf8) ?? "{}"
 
         let systemPrompt = """
