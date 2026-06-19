@@ -27,17 +27,29 @@ public struct MiniContext: Encodable, Sendable {
         public let title: String
         public let startsInMinutes: Int
         public let durationMinutes: Int
+        public let calendarTitle: String?
+        public let calendarSource: String?
 
-        public init(title: String, startsInMinutes: Int, durationMinutes: Int) {
+        public init(
+            title: String,
+            startsInMinutes: Int,
+            durationMinutes: Int,
+            calendarTitle: String? = nil,
+            calendarSource: String? = nil
+        ) {
             self.title = title
             self.startsInMinutes = startsInMinutes
             self.durationMinutes = durationMinutes
+            self.calendarTitle = calendarTitle
+            self.calendarSource = calendarSource
         }
 
         enum CodingKeys: String, CodingKey {
             case title
             case startsInMinutes = "starts_in_minutes"
             case durationMinutes = "duration_minutes"
+            case calendarTitle = "calendar_title"
+            case calendarSource = "calendar_source"
         }
     }
 

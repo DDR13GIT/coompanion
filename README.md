@@ -96,6 +96,33 @@ into `~/Library/Application Support/Coompanion/`:
 
 The app picks up the overrides at next launch.
 
+### Debug LLM calls with Langfuse
+
+Coompanion can mirror each Ollama planning request to Langfuse for debugging.
+This includes the Mini context sent to the model, the exact Ollama chat request,
+the raw Ollama response, and the parsed plan status. Calendar/reminder context
+can be included, so keep this off unless you want that data in Langfuse.
+
+Create `~/Library/Application Support/Coompanion/config.json`:
+
+```json
+{
+  "langfuse": {
+    "enabled": true,
+    "host": "https://cloud.langfuse.com",
+    "public_key": "pk-lf-...",
+    "secret_key": "sk-lf-...",
+    "environment": "debug",
+    "user_id": "local-debug"
+  }
+}
+```
+
+For the US Langfuse Cloud region, use `"https://us.cloud.langfuse.com"`.
+Build and launch the app bundle with `bash scripts/build-app.sh && open Coompanion.app`;
+the raw `swift run Coompanion` executable does not behave like a signed app for
+macOS privacy prompts.
+
 ---
 
 ## Architecture

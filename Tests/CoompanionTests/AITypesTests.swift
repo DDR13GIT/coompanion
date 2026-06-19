@@ -79,4 +79,38 @@ func runAITypesTests(_ t: TestRunner) {
         t.expect(dict["starts_in_minutes"] != nil, "missing starts_in_minutes")
         t.expect(dict["duration_minutes"] != nil, "missing duration_minutes")
     }
+
+    t.test("OllamaConfig_langfuseDefaultsToDisabled") {
+        let json = #"{"model":"mini-test"}"#.data(using: .utf8)!
+        guard let config = try? JSONDecoder.mini.decode(OllamaConfig.self, from: json) else {
+            t.expect(false, "decode failed"); return
+        }
+        t.expectEqual(config.model, "mini-test")
+        t.expect(!config.langfuse.enabled, "expected langfuse disabled by default")
+        t.expect(!config.langfuse.isUsable, "expected langfuse unusable without keys")
+    }
+
+    t.test("OllamaConfig_decodesLangfuseBlock") {
+        let json = """
+        {
+          "langfuse": {
+            "enabled": true,
+            "host": "https://us.cloud.langfuse.com",
+            "public_key": "pk-lf-test",
+            "secret_key": "sk-lf-test",
+            "environment": "debug",
+            "user_id": "local-debug",
+            "session_id": "session-1"
+          }
+        }
+        """.data(using: .utf8)!
+        guard let config = try? JSONDecoder.mini.decode(OllamaConfig.self, from: json) else {
+            t.expect(false, "decode failed"); return
+        }
+        t.expect(config.langfuse.enabled, "expected langfuse enabled")
+        t.expect(config.langfuse.isUsable, "expected langfuse usable with keys")
+        t.expectEqual(config.langfuse.host, "https://us.cloud.langfuse.com")
+        t.expectEqual(config.langfuse.userId, "local-debug")
+        t.expectEqual(config.langfuse.sessionId, "session-1")
+    }
 }

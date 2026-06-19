@@ -10,23 +10,53 @@ final class BubbleOverlay {
     func show(text: String, near sourceWindow: NSWindow) {
         dismiss()
 
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font            = .systemFont(ofSize: 12, weight: .medium)
+        let bubbleText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayText = bubbleText.isEmpty ? "mrrp." : bubbleText
+        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let padding = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        let minLabelWidth: CGFloat = 150
+        let maxLabelWidth: CGFloat = 320
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineSpacing = 1.5
+
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph
+        ]
+        let measured = (displayText as NSString).boundingRect(
+            with: NSSize(width: maxLabelWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attributes
+        )
+        let labelWidth = min(maxLabelWidth, max(minLabelWidth, ceil(measured.width)))
+        let labelHeight = ceil((displayText as NSString).boundingRect(
+            with: NSSize(width: labelWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attributes
+        ).height)
+
+        let label = NSTextField(wrappingLabelWithString: displayText)
+        label.attributedStringValue = NSAttributedString(string: displayText, attributes: attributes)
+        label.font            = font
         label.textColor       = .labelColor
         label.backgroundColor = .clear
         label.isBordered      = false
-        let padding: CGFloat = 10
-        let maxLabelWidth = 200 - padding * 2
-        label.preferredMaxLayoutWidth = maxLabelWidth
-        label.sizeToFit()
-        let labelWidth  = min(label.frame.width, maxLabelWidth)
-        let labelHeight = label.frame.height
+        label.lineBreakMode   = .byWordWrapping
+        label.preferredMaxLayoutWidth = labelWidth
 
         let contentSize = NSSize(
-            width:  labelWidth + padding * 2,
-            height: labelHeight + padding * 2
+            width:  labelWidth + padding.left + padding.right,
+            height: labelHeight + padding.top + padding.bottom
         )
-        label.frame = NSRect(x: padding, y: padding, width: labelWidth, height: labelHeight)
+        label.frame = NSRect(
+            x: padding.left,
+            y: padding.bottom,
+            width: labelWidth,
+            height: labelHeight
+        )
 
         let bg = NSView(frame: NSRect(origin: .zero, size: contentSize))
         bg.wantsLayer              = true
@@ -51,8 +81,16 @@ final class BubbleOverlay {
 
         // 16 pt above Mini's window, centered horizontally
         let src = sourceWindow.frame
-        p.setFrameOrigin(NSPoint(x: src.midX - contentSize.width / 2,
-                                 y: src.maxY + 16))
+        let visibleFrame = sourceWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        var origin = NSPoint(x: src.midX - contentSize.width / 2, y: src.maxY + 16)
+        if let visibleFrame {
+            origin.x = min(max(origin.x, visibleFrame.minX + 8), visibleFrame.maxX - contentSize.width - 8)
+            if origin.y + contentSize.height > visibleFrame.maxY - 8 {
+                origin.y = src.minY - contentSize.height - 16
+            }
+            origin.y = min(max(origin.y, visibleFrame.minY + 8), visibleFrame.maxY - contentSize.height - 8)
+        }
+        p.setFrameOrigin(origin)
         p.orderFront(nil)
         panel = p
 

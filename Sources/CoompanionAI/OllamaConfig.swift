@@ -12,6 +12,7 @@ public struct OllamaConfig: Decodable, Sendable {
     public let urgentThresholdMinutes: Int
     public let urgentDebounceSecs:     TimeInterval
     public let screenAwareness:        Bool
+    public let langfuse:               LangfuseConfig
 
     // MARK: - Defaults
 
@@ -23,7 +24,8 @@ public struct OllamaConfig: Decodable, Sendable {
         urgentPollIntervalSecs: 20,
         urgentThresholdMinutes: 15,
         urgentDebounceSecs:     30,
-        screenAwareness:        true
+        screenAwareness:        true,
+        langfuse:               .disabled
     )
 
     // MARK: - Load
@@ -52,6 +54,7 @@ public struct OllamaConfig: Decodable, Sendable {
         case urgentThresholdMinutes = "urgent_threshold_minutes"
         case urgentDebounceSecs     = "urgent_debounce_seconds"
         case screenAwareness        = "screen_awareness"
+        case langfuse
     }
 
     public init(from decoder: Decoder) throws {
@@ -65,12 +68,13 @@ public struct OllamaConfig: Decodable, Sendable {
         urgentThresholdMinutes = try d.decodeIfPresent(Int.self,          forKey: .urgentThresholdMinutes) ?? def.urgentThresholdMinutes
         urgentDebounceSecs     = try d.decodeIfPresent(TimeInterval.self, forKey: .urgentDebounceSecs)     ?? def.urgentDebounceSecs
         screenAwareness        = try d.decodeIfPresent(Bool.self,         forKey: .screenAwareness)        ?? def.screenAwareness
+        langfuse               = try d.decodeIfPresent(LangfuseConfig.self, forKey: .langfuse)             ?? def.langfuse
     }
 
     private init(model: String, endpoint: String, heartbeatIntervalSecs: TimeInterval,
                  requestTimeoutSecs: TimeInterval, urgentPollIntervalSecs: TimeInterval,
                  urgentThresholdMinutes: Int, urgentDebounceSecs: TimeInterval,
-                 screenAwareness: Bool) {
+                 screenAwareness: Bool, langfuse: LangfuseConfig) {
         self.model                  = model
         self.endpoint               = endpoint
         self.heartbeatIntervalSecs  = heartbeatIntervalSecs
@@ -79,5 +83,76 @@ public struct OllamaConfig: Decodable, Sendable {
         self.urgentThresholdMinutes = urgentThresholdMinutes
         self.urgentDebounceSecs     = urgentDebounceSecs
         self.screenAwareness        = screenAwareness
+        self.langfuse               = langfuse
+    }
+}
+
+public struct LangfuseConfig: Decodable, Sendable {
+    public let enabled: Bool
+    public let host: String
+    public let publicKey: String
+    public let secretKey: String
+    public let environment: String
+    public let release: String?
+    public let userId: String?
+    public let sessionId: String?
+
+    public static let disabled = LangfuseConfig(
+        enabled: false,
+        host: "https://cloud.langfuse.com",
+        publicKey: "",
+        secretKey: "",
+        environment: "debug",
+        release: nil,
+        userId: nil,
+        sessionId: nil
+    )
+
+    public var isUsable: Bool {
+        enabled && !publicKey.isEmpty && !secretKey.isEmpty && URL(string: host) != nil
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case enabled
+        case host
+        case publicKey = "public_key"
+        case secretKey = "secret_key"
+        case environment
+        case release
+        case userId = "user_id"
+        case sessionId = "session_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let d = try decoder.container(keyedBy: CodingKeys.self)
+        let def = LangfuseConfig.disabled
+        enabled     = try d.decodeIfPresent(Bool.self,   forKey: .enabled)     ?? def.enabled
+        host        = try d.decodeIfPresent(String.self, forKey: .host)        ?? def.host
+        publicKey   = try d.decodeIfPresent(String.self, forKey: .publicKey)   ?? def.publicKey
+        secretKey   = try d.decodeIfPresent(String.self, forKey: .secretKey)   ?? def.secretKey
+        environment = try d.decodeIfPresent(String.self, forKey: .environment) ?? def.environment
+        release     = try d.decodeIfPresent(String.self, forKey: .release)
+        userId      = try d.decodeIfPresent(String.self, forKey: .userId)
+        sessionId   = try d.decodeIfPresent(String.self, forKey: .sessionId)
+    }
+
+    private init(
+        enabled: Bool,
+        host: String,
+        publicKey: String,
+        secretKey: String,
+        environment: String,
+        release: String?,
+        userId: String?,
+        sessionId: String?
+    ) {
+        self.enabled = enabled
+        self.host = host
+        self.publicKey = publicKey
+        self.secretKey = secretKey
+        self.environment = environment
+        self.release = release
+        self.userId = userId
+        self.sessionId = sessionId
     }
 }
