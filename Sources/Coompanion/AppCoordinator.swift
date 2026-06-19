@@ -10,7 +10,8 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var window: PetWindow!
     private var scene: PetScene!
     private var input: InputController!
-    private var controller: LocalController!
+    private var controller: AIController!
+    private var bubble: BubbleOverlay!
     private var audio: AudioPlayer!
     private var statusItem: NSStatusItem!
     private var brain: BehaviorBrain!
@@ -56,9 +57,16 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
         brain = BehaviorBrain(rng: SeededGenerator(seed: UInt64.random(in: 0...UInt64.max)))
         updateRoamBounds(for: screen)
-        controller = LocalController(brain: brain)
+        bubble     = BubbleOverlay()
+        controller = AIController(brain: brain)
         controller.onCommands = { [weak self] commands in
             MainActor.assumeIsolated { self?.apply(commands) }
+        }
+        controller.onBubble = { [weak self] text in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.bubble.show(text: text, near: self.window)
+            }
         }
         input = InputController(window: window)
         input.onEvent = { [weak self] event in

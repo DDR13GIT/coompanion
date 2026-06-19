@@ -22,7 +22,17 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Coompanion reads upcoming calendar events so Mini can react to meetings and reminders on your schedule.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Coompanion reads upcoming calendar events so Mini can react to meetings and reminders on your schedule.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Coompanion reads reminders so Mini can react to relevant tasks and due items.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>Coompanion reads reminders so Mini can react to relevant tasks and due items.</string>
 </dict>
 </plist>
 PLIST
+ENTITLEMENTS="$(dirname "$0")/../Sources/Coompanion/Resources/Coompanion.entitlements"
+codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP"
 echo "Built $APP"

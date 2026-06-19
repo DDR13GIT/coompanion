@@ -6,9 +6,13 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "CoompanionCore"),
+        .target(
+            name: "CoompanionAI",
+            dependencies: ["CoompanionCore"]
+        ),
         .executableTarget(
             name: "Coompanion",
-            dependencies: ["CoompanionCore"],
+            dependencies: ["CoompanionCore", "CoompanionAI"],
             resources: [.copy("Resources")]
         ),
         // Home-grown test harness run via `swift run CoompanionTests`.
@@ -17,7 +21,7 @@ let package = Package(
         // plain executable with real asserts + a non-zero exit on failure.
         .executableTarget(
             name: "CoompanionTests",
-            dependencies: ["CoompanionCore"],
+            dependencies: ["CoompanionCore", "CoompanionAI"],
             path: "Tests/CoompanionTests"
         ),
     ]
